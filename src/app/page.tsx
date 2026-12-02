@@ -13,8 +13,9 @@ import {
   Users,
 } from "lucide-react";
 import { BrandHeader } from "@/components/brand-header";
+import { RoleAvailability } from "@/components/role-availability";
 import { HeroCarousel } from "@/components/hero-carousel";
-import { eventOpenPositions, isEventSignupOpen } from "@/lib/availability";
+import { eventStatus, roleAvailability } from "@/lib/availability";
 import { getSportPhotoMap, listPublicEvents } from "@/lib/repository";
 import { publicSportsOffered, sportSlug } from "@/lib/sports";
 
@@ -22,9 +23,12 @@ export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const [publicEvents, photoMap] = await Promise.all([listPublicEvents(), getSportPhotoMap()]);
-  const events = publicEvents.filter((event) => isEventSignupOpen(event));
+  const events = publicEvents.filter((event) => ["open", "full"].includes(eventStatus(event)));
   const upcomingEvents = events.slice(0, 3);
-  const openPositions = events.reduce((total, event) => total + eventOpenPositions(event), 0);
+  const openPositions = events.reduce((total, event) => {
+    const roles = roleAvailability(event);
+    return { adult: total.adult + roles.adult.open, student: total.student + roles.student.open, other: total.other + roles.other.open };
+  }, { adult: 0, student: 0, other: 0 });
   const activeSports = publicSportsOffered
     .map((sport) => ({ sport, count: events.filter((event) => event.sport === sport).length }))
     .sort((a, b) => b.count - a.count || a.sport.localeCompare(b.sport));
@@ -52,8 +56,10 @@ export default async function Home() {
               </div>
               <div className="mt-10 flex max-w-2xl flex-wrap gap-x-8 gap-y-4 border-t border-white/30 pt-6">
                 <ImpactStat value={publicSportsOffered.length} label="Wildcat programs" />
-                <ImpactStat value={events.length} label="Open events" />
-                <ImpactStat value={openPositions} label="Open positions" />
+                <ImpactStat value={events.length} label="Events accepting requests" />
+                <ImpactStat value={openPositions.adult} label="Adult spots open" />
+                <ImpactStat value={openPositions.student} label="Student spots open" />
+                {openPositions.other > 0 ? <ImpactStat value={openPositions.other} label="Other spots open" /> : null}
               </div>
             </div>
           </div>
@@ -66,7 +72,6 @@ export default async function Home() {
               <div className="mt-7 grid gap-5 lg:grid-cols-3">
                 {upcomingEvents.map((event) => {
                   const date = new Date(event.startsAt);
-                  const positions = eventOpenPositions(event);
                   return (
                     <Link key={event.id} href={`/events/${event.slug}`} className="wildcat-card group flex min-h-72 flex-col overflow-hidden rounded-sm transition hover:-translate-y-1 hover:border-[var(--gold)] hover:shadow-xl">
                       <div className="flex items-center justify-between bg-[var(--maroon-dark)] px-5 py-4 text-white">
@@ -81,7 +86,7 @@ export default async function Home() {
                         <h3 className="mt-2 text-xl font-black uppercase leading-tight text-[var(--ink)]">{event.title}</h3>
                         <div className="mt-4 grid gap-2 text-sm font-semibold text-[var(--muted)]">
                           <p className="flex items-center gap-2"><MapPin size={16} aria-hidden /> {event.location}</p>
-                          <p className="flex items-center gap-2"><Users size={16} aria-hidden /> {positions} open {positions === 1 ? "position" : "positions"}</p>
+                          <div className="flex items-start gap-2"><Users size={16} aria-hidden className="mt-0.5 shrink-0" /><RoleAvailability event={event}/></div>
                         </div>
                         <span className="mt-auto flex items-center gap-2 pt-5 font-black uppercase tracking-wide text-[var(--maroon)]">View positions <ArrowRight className="transition-transform group-hover:translate-x-1" size={18} aria-hidden /></span>
                       </div>
@@ -109,7 +114,7 @@ export default async function Home() {
             <div className="mt-9 grid gap-4 md:grid-cols-3">
               <StepCard number="01" icon={<Search size={24} aria-hidden />} title="Find an event" copy="Browse by sport or date and choose an upcoming home event." />
               <StepCard number="02" icon={<HandHeart size={24} aria-hidden />} title="Choose your role" copy="Select an open position that works for your schedule." />
-              <StepCard number="03" icon={<Check size={24} aria-hidden />} title="You're on the roster" copy="Get an instant confirmation and a private link if plans change." />
+              <StepCard number="03" icon={<Check size={24} aria-hidden />} title="Check your status" copy="See whether your spot is confirmed or waitlisted, with a private link if plans change." />
             </div>
           </div>
         </section>
@@ -123,7 +128,7 @@ export default async function Home() {
                 <span className="grid h-11 w-11 place-items-center rounded-full bg-[var(--maroon-dark)] text-[var(--gold)]"><Trophy size={21} aria-hidden /></span>
                 <span className={`mt-auto text-lg font-black uppercase leading-tight ${photoMap[sport] ? "text-white" : "text-[var(--ink)]"}`}>{sport}</span>
                 <span className={`mt-2 flex items-center justify-between text-sm font-bold ${photoMap[sport] ? "text-white/78" : "text-[var(--muted)]"}`}>
-                  {count > 0 ? `${count} open ${count === 1 ? "event" : "events"}` : "Team page"}
+                  {count > 0 ? `${count} ${count === 1 ? "event" : "events"} accepting requests` : "Team page"}
                   <ArrowRight className={`${photoMap[sport] ? "text-[var(--gold)]" : "text-[var(--maroon)]"} transition-transform group-hover:translate-x-1`} size={18} aria-hidden />
                 </span>
                 {!photoMap[sport] && <span className="absolute -right-5 -top-6 select-none text-8xl font-black text-[var(--maroon)]/[0.04]" aria-hidden>{String(index + 1).padStart(2, "0")}</span>}
