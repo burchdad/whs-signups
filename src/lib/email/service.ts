@@ -71,29 +71,29 @@ function hashForEmailKey(value: string) {
   return Buffer.from(value).toString("base64url").slice(0, 32);
 }
 
-export async function sendSignupEmails(input: { signup: Signup; event: VolunteerEvent; slot: VolunteerSlot; cancellationToken: string; notificationEmails?: string[] }) {
+export async function sendSignupEmails(input: { signup: Signup; event: VolunteerEvent; slot: VolunteerSlot; cancellationToken: string; notificationEmails?: string[]; promoted?: boolean }) {
   const cancelUrl = appUrl(`/cancel/${input.cancellationToken}`);
   const calendarUrl = googleCalendarUrl(input.event, input.slot);
   const icsUrl = appUrl(`/api/calendar/${input.event.id}/${input.slot.id}`);
   const waitlisted = input.signup.status === "waitlisted";
-  const subject = waitlisted ? `You're waitlisted: ${input.event.title}` : `You're signed up: ${input.event.title}`;
+  const subject = waitlisted ? `You're waitlisted: ${input.event.title}` : input.promoted ? `A volunteer spot opened: ${input.event.title}` : `You're signed up: ${input.event.title}`;
   const text = [
     `Hi ${input.signup.firstName},`, "",
-    waitlisted ? `You are on the waitlist for ${input.slot.name} at ${input.event.title}.` : `Your volunteer signup for ${input.slot.name} at ${input.event.title} is confirmed.`,
+    waitlisted ? `You are on the waitlist for ${input.slot.name} at ${input.event.title}. You do not have a confirmed spot yet. If a spot opens, you may be automatically moved onto the roster and sent a separate confirmation. Do not attend unless your spot is confirmed.` : `Your volunteer signup for ${input.slot.name} at ${input.event.title} is confirmed.${input.promoted ? " You have moved from the waitlist onto the roster." : ""}`,
     `When: ${formatDateTime(input.slot.shiftStart || input.event.startsAt)}`,
     `Where: ${input.event.location}`,
     waitlisted ? "" : `Add to Google Calendar: ${calendarUrl}`,
     waitlisted ? "" : `Download calendar file: ${icsUrl}`,
     `Change of plans? Cancel here: ${cancelUrl}`,
   ].filter(Boolean).join("\n");
-  const html = emailLayout(subject, waitlisted ? "Your waitlist request was received." : "Your volunteer spot is confirmed.", `<h1 style="margin-top:0;color:#43110e">${waitlisted ? "You're on the waitlist" : "You're on the roster"}</h1><p>Hi ${escapeHtml(input.signup.firstName)},</p><p>${waitlisted ? `We received your waitlist request for <strong>${escapeHtml(input.slot.name)}</strong>.` : `Thank you for volunteering as <strong>${escapeHtml(input.slot.name)}</strong>.`}</p><div style="background:#fff8ef;border-left:4px solid #c9a23d;padding:14px 16px;margin:20px 0"><strong>${escapeHtml(input.event.title)}</strong><br>${escapeHtml(formatDateTime(input.slot.shiftStart || input.event.startsAt))}<br>${escapeHtml(input.event.location)}</div>${waitlisted ? "" : `<p>${button("Add to Google Calendar", calendarUrl)}${button("Download calendar file", icsUrl, true)}</p>`}<p style="margin-top:24px">Plans changed? ${button("Cancel signup", cancelUrl, true)}</p>`);
-  const volunteer = await send({ to: input.signup.email, subject, text, html, replyTo: input.event.contactEmail, idempotencyKey: `signup-volunteer-${input.signup.id}` });
+  const html = emailLayout(subject, waitlisted ? "Your waitlist request was received." : "Your volunteer spot is confirmed.", `<h1 style="margin-top:0;color:#43110e">${waitlisted ? "You're on the waitlist" : "You're on the roster"}</h1><p>Hi ${escapeHtml(input.signup.firstName)},</p><p>${waitlisted ? `We received your waitlist request for <strong>${escapeHtml(input.slot.name)}</strong>. You do not have a confirmed spot yet. If a spot opens, you may be automatically moved onto the roster and sent a separate confirmation. Do not attend unless your spot is confirmed.` : `Thank you for volunteering as <strong>${escapeHtml(input.slot.name)}</strong>.${input.promoted ? " You have moved from the waitlist onto the roster." : ""}`}</p><div style="background:#fff8ef;border-left:4px solid #c9a23d;padding:14px 16px;margin:20px 0"><strong>${escapeHtml(input.event.title)}</strong><br>${escapeHtml(formatDateTime(input.slot.shiftStart || input.event.startsAt))}<br>${escapeHtml(input.event.location)}</div>${waitlisted ? "" : `<p>${button("Add to Google Calendar", calendarUrl)}${button("Download calendar file", icsUrl, true)}</p>`}<p style="margin-top:24px">Plans changed? ${button("Cancel signup", cancelUrl, true)}</p>`);
+  const volunteer = await send({ to: input.signup.email, subject, text, html, replyTo: input.event.contactEmail, idempotencyKey: `signup-volunteer-${input.signup.id}-${input.signup.status}` });
 
   const recipients = notificationRecipients(input.event, input.notificationEmails).filter((email) => email !== input.signup.email.toLowerCase());
   const adminSubject = `${waitlisted ? "Waitlisted" : "New"} volunteer: ${input.event.title}`;
   const adminText = `${input.signup.firstName} ${input.signup.lastName} is ${input.signup.status} for ${input.slot.name}.\nEmail: ${input.signup.email}\nPhone: ${input.signup.phone}\nEvent: ${input.event.title}\nWhen: ${formatDateTime(input.event.startsAt)}`;
   const adminHtml = emailLayout(adminSubject, `${input.signup.firstName} ${input.signup.lastName} signed up.`, `<h1 style="margin-top:0;color:#43110e">${waitlisted ? "Waitlist signup" : "New volunteer signup"}</h1><p><strong>${escapeHtml(input.signup.firstName)} ${escapeHtml(input.signup.lastName)}</strong> is ${escapeHtml(input.signup.status)} for <strong>${escapeHtml(input.slot.name)}</strong>.</p><p><strong>Event:</strong> ${escapeHtml(input.event.title)}<br><strong>When:</strong> ${escapeHtml(formatDateTime(input.event.startsAt))}<br><strong>Email:</strong> <a href="mailto:${escapeHtml(input.signup.email)}">${escapeHtml(input.signup.email)}</a><br><strong>Phone:</strong> ${escapeHtml(input.signup.phone)}</p>${input.signup.notes ? `<p><strong>Notes:</strong> ${escapeHtml(input.signup.notes)}</p>` : ""}${button("Open admin signups", appUrl("/admin/signups"))}`);
-  const owner = await send({ to: recipients, subject: adminSubject, text: adminText, html: adminHtml, replyTo: input.signup.email, idempotencyKey: `signup-owner-${input.signup.id}` });
+  const owner = await send({ to: recipients, subject: adminSubject, text: adminText, html: adminHtml, replyTo: input.signup.email, idempotencyKey: `signup-owner-${input.signup.id}-${input.signup.status}` });
   return { volunteer, owner };
 }
 

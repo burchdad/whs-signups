@@ -36,7 +36,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
             <option value="upcoming">Upcoming</option><option value="past">Past</option>
           </select>
           <select name="availability" defaultValue={params.availability ?? ""} className="min-h-11 rounded-sm border border-[var(--border)] px-3 font-semibold">
-            <option value="">Open and full</option><option value="open">Open only</option><option value="full">Full only</option>
+            <option value="">All availability</option><option value="open">Open only</option><option value="full">Waitlist only</option>
           </select>
           <button className="min-h-11 rounded-sm bg-[var(--maroon)] px-4 font-black uppercase tracking-wide text-white sm:col-span-4">Apply filters</button>
         </form>

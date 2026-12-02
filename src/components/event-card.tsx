@@ -5,7 +5,7 @@ import type { VolunteerEvent } from "@/lib/types";
 
 const statusLabels = {
   open: "Open",
-  full: "Full",
+  full: "Waitlist only",
   closed: "Closed",
   draft: "Draft",
 };
@@ -34,7 +34,7 @@ export function EventCard({ event }: { event: VolunteerEvent }) {
           </div>
           <dl className="mt-4 grid gap-2 text-sm font-medium text-[var(--muted)]">
             <div className="flex items-center gap-2"><MapPin size={16} aria-hidden /> <dt className="sr-only">Location</dt><dd>{event.location}</dd></div>
-            <div className="flex items-center gap-2"><Users size={16} aria-hidden /> <dt className="sr-only">Availability</dt><dd>{status === "closed" ? "Signups closed" : `${openPositions} open volunteer ${openPositions === 1 ? "position" : "positions"}`}</dd></div>
+            <div className="flex items-center gap-2"><Users size={16} aria-hidden /> <dt className="sr-only">Availability</dt><dd>{(status === "closed" || status === "draft") ? "Signups closed" : status === "full" ? "No open spots; waitlist available" : `${openPositions} open volunteer ${openPositions === 1 ? "position" : "positions"}`}</dd></div>
           </dl>
           <div className="mt-5 flex flex-wrap gap-2">
             {event.schedule.map((item) => (

@@ -247,6 +247,7 @@ export async function createSignup(input: SignupInput): Promise<SignupResult> {
   const found = await getEventAndSlot(input.slotId);
   if (!found) return { ok: false, code: "not_found", message: "That volunteer position could not be found." };
   if (!isEventSignupOpen(found.event)) return { ok: false, code: "event_closed", message: "This event is not currently accepting signups." };
+  if (!found.slot.isOpen || !found.slot.isVisible) return { ok: false, code: "slot_closed", message: "That volunteer position is closed." };
   const status = isSlotAvailable(found.slot) ? "confirmed" : "waitlisted";
   const cancellationToken = createToken();
   return {

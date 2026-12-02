@@ -13,7 +13,7 @@ declare global {
   }
 }
 
-export function SignupForm({ slotId, turnstileSiteKey }: { slotId: string; turnstileSiteKey?: string }) {
+export function SignupForm({ slotId, waitlisted, turnstileSiteKey }: { slotId: string; waitlisted: boolean; turnstileSiteKey?: string }) {
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
   const {
@@ -38,7 +38,11 @@ export function SignupForm({ slotId, turnstileSiteKey }: { slotId: string; turns
       setFormError(payload.message ?? "We could not complete the signup.");
       return;
     }
-    router.push(`/signup/confirmation?event=${payload.eventSlug}&slot=${payload.slotId}&status=${payload.status ?? "confirmed"}`);
+    if (payload.status !== "confirmed" && payload.status !== "waitlisted") {
+      setFormError("Your signup status could not be verified. Check your email before submitting again.");
+      return;
+    }
+    router.push(`/signup/confirmation?event=${payload.eventSlug}&slot=${payload.slotId}&status=${payload.status}`);
   }
 
   useEffect(() => {
@@ -50,6 +54,9 @@ export function SignupForm({ slotId, turnstileSiteKey }: { slotId: string; turns
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4 rounded-lg border border-[var(--border)] bg-white p-5">
+      <div role="status" className="rounded-md border border-[var(--border)] bg-[var(--cream)] p-3 text-sm font-medium">
+        {waitlisted ? "All spots are filled. Joining the waitlist does not reserve a spot. If a confirmed volunteer cancels, you may be automatically moved onto the roster and sent a separate confirmation email. Do not attend unless your spot is confirmed." : "Availability is checked when you submit. If the last spot is taken before then, you may be added to the waitlist instead. Your final status appears on the next screen."}
+      </div>
       <input type="hidden" {...register("slotId")} />
       <input type="hidden" {...register("turnstileToken")} />
       {turnstileSiteKey ? <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer /> : null}
@@ -66,12 +73,12 @@ export function SignupForm({ slotId, turnstileSiteKey }: { slotId: string; turns
       <Field label="Notes (optional)" error={errors.notes?.message}><textarea {...register("notes")} rows={4} className="field" /></Field>
       <label className="flex gap-3 text-sm text-[var(--muted)]">
         <input type="checkbox" {...register("consent")} className="mt-1 h-5 w-5 rounded border-[var(--border)]" />
-        <span>I understand WHSSignups will use my contact information for this volunteer commitment.</span>
+        <span>I understand WHSSignups will use my contact information for my signup or waitlist request.</span>
       </label>
       {errors.consent?.message ? <p className="text-sm font-medium text-[var(--maroon-dark)]">{errors.consent.message}</p> : null}
       {turnstileSiteKey ? <div className="cf-turnstile" data-sitekey={turnstileSiteKey} data-callback="onTurnstileSuccess" /> : null}
       <button disabled={isSubmitting} className="min-h-12 rounded-md bg-[var(--maroon)] px-5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">
-        {isSubmitting ? "Submitting..." : "Confirm signup"}
+        {isSubmitting ? "Submitting..." : waitlisted ? "Join waitlist" : "Confirm signup"}
       </button>
     </form>
   );
