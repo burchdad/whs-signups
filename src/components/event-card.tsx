@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { MapPin, Users } from "lucide-react";
-import { eventOpenPositions, eventStatus } from "@/lib/availability";
+import { eventStatus } from "@/lib/availability";
+import { RoleAvailability } from "@/components/role-availability";
 import type { VolunteerEvent } from "@/lib/types";
 
 const statusLabels = {
@@ -12,7 +13,6 @@ const statusLabels = {
 
 export function EventCard({ event }: { event: VolunteerEvent }) {
   const status = eventStatus(event);
-  const openPositions = eventOpenPositions(event);
   const date = new Date(event.startsAt);
   return (
     <article className="wildcat-card overflow-hidden rounded-sm">
@@ -34,7 +34,7 @@ export function EventCard({ event }: { event: VolunteerEvent }) {
           </div>
           <dl className="mt-4 grid gap-2 text-sm font-medium text-[var(--muted)]">
             <div className="flex items-center gap-2"><MapPin size={16} aria-hidden /> <dt className="sr-only">Location</dt><dd>{event.location}</dd></div>
-            <div className="flex items-center gap-2"><Users size={16} aria-hidden /> <dt className="sr-only">Availability</dt><dd>{(status === "closed" || status === "draft") ? "Signups closed" : status === "full" ? "No open spots; waitlist available" : `${openPositions} open volunteer ${openPositions === 1 ? "position" : "positions"}`}</dd></div>
+            <div className="flex items-start gap-2"><Users size={16} aria-hidden className="mt-0.5 shrink-0" /> <dt className="sr-only">Availability</dt><dd><RoleAvailability event={event}/></dd></div>
           </dl>
           <div className="mt-5 flex flex-wrap gap-2">
             {event.schedule.map((item) => (

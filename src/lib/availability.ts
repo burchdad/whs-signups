@@ -48,3 +48,63 @@ export function eventStatus(event: VolunteerEvent, now = new Date()): "open" | "
   if (eventOpenPositions(event, now) > 0) return "open";
   return event.slots.some((slot) => slotSignupState(event, slot, now) === "waitlist") ? "full" : "closed";
 }
+
+export type VolunteerRole = "adult" | "student" | "other";
+export type RoleAvailability = {
+  role: VolunteerRole;
+  open: number;
+  waitlistSlots: number;
+  closedSlots: number;
+  slots: number;
+};
+
+export function volunteerRole(slot: VolunteerSlot): VolunteerRole {
+  const category = slot.category.trim().toLowerCase();
+  if (/^adult(?: volunteers?)?$/.test(category)) return "adult";
+  if (/^student(?: volunteers?)?$/.test(category)) return "student";
+  // Legacy or generic categories can be identified only by an explicit role name.
+  if (category === "" || category === "volunteer" || category === "volunteers") {
+    if (/^adult volunteer(?:$|[\s-])/.test(slot.name.trim().toLowerCase())) return "adult";
+    if (/^student volunteer(?:$|[\s-])/.test(slot.name.trim().toLowerCase())) return "student";
+  }
+  return "other";
+}
+
+export function roleAvailability(event: VolunteerEvent, now = new Date()): Record<VolunteerRole, RoleAvailability> {
+  const groups: Record<VolunteerRole, RoleAvailability> = {
+    adult: { role: "adult", open: 0, waitlistSlots: 0, closedSlots: 0, slots: 0 },
+    student: { role: "student", open: 0, waitlistSlots: 0, closedSlots: 0, slots: 0 },
+    other: { role: "other", open: 0, waitlistSlots: 0, closedSlots: 0, slots: 0 },
+  };
+  for (const slot of event.slots) {
+    if (!slot.isVisible) continue;
+    const group = groups[volunteerRole(slot)];
+    group.slots++;
+    const state = slotSignupState(event, slot, now);
+    if (state === "open") group.open += remainingCount(slot);
+    else if (state === "waitlist") group.waitlistSlots++;
+    else group.closedSlots++;
+  }
+  return groups;
+}
+
+export function roleAvailabilityLabel(group: RoleAvailability) {
+  if (group.slots === 0) return "No positions listed";
+  if (group.open > 0) {
+    return `${group.open} open ${group.open === 1 ? "position" : "positions"}${group.waitlistSlots > 0 ? " · Waitlist for full shifts" : ""}`;
+  }
+  if (group.waitlistSlots > 0) return "Full · Waitlist available";
+  return "Signups closed";
+}
+
+export function matchesRoleAvailability(event: VolunteerEvent, requestedRole?: string, availability?: string, now = new Date()) {
+  if (requestedRole === "adult" || requestedRole === "student" || requestedRole === "other") {
+    const group = roleAvailability(event, now)[requestedRole];
+    if (availability === "open") return group.open > 0;
+    if (availability === "full") return group.open === 0 && group.waitlistSlots > 0;
+    return group.slots > 0;
+  }
+  if (availability === "open") return eventStatus(event, now) === "open";
+  if (availability === "full") return eventStatus(event, now) === "full";
+  return true;
+}
