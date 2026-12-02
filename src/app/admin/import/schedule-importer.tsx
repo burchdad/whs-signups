@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CheckCircle2, Upload } from "lucide-react";
 import type { ImportPreviewRow } from "@/lib/import/parser";
+import { isSaturdayBasketballEvent } from "@/lib/schedule-policy";
 
 type Worksheet = { sheetName: string; headers: string[]; preview: ImportPreviewRow[] };
 
@@ -15,7 +16,9 @@ export function ScheduleImporter({ sports, templates }: { sports: string[]; temp
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
   const worksheet = worksheets[sheetIndex];
-  const publishable = worksheet?.preview.filter((row) => row.errors.length === 0 && row.normalized.isHome) ?? [];
+  const validHomeRows = worksheet?.preview.filter((row) => row.errors.length === 0 && row.normalized.isHome) ?? [];
+  const excludedSaturdayCount = validHomeRows.filter((row) => isSaturdayBasketballEvent(sport, row.normalized.date ?? "")).length;
+  const publishable = validHomeRows.filter((row) => !isSaturdayBasketballEvent(sport, row.normalized.date ?? ""));
 
   async function preview() {
     if (!file) return setMessage("Choose an Excel or CSV file first.");
@@ -34,7 +37,7 @@ export function ScheduleImporter({ sports, templates }: { sports: string[]; temp
     const response = await fetch("/api/import/publish", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sport, templateId, filename: file?.name, worksheet: worksheet.sheetName, rows: publishable.map((row) => row.normalized) }) });
     const payload = await response.json();
     setBusy(false);
-    setMessage(response.ok ? `${payload.created} events published${payload.skipped ? `; ${payload.skipped} duplicates skipped` : ""}.` : payload.message ?? "Could not publish the schedule.");
+    setMessage(response.ok ? `${payload.created} events published${payload.skipped ? `; ${payload.skipped} duplicates skipped` : ""}${payload.skippedSaturdayBasketball ? `; ${payload.skippedSaturdayBasketball} Saturday basketball events skipped` : ""}.` : payload.message ?? "Could not publish the schedule.");
   }
 
   return (
@@ -51,7 +54,7 @@ export function ScheduleImporter({ sports, templates }: { sports: string[]; temp
         </div>
         <button type="button" onClick={preview} disabled={busy} className="mt-4 min-h-12 rounded-sm bg-[var(--maroon)] px-5 font-black uppercase tracking-wide text-white disabled:opacity-60">{busy ? "Working…" : "Preview import"}</button>
       </section>
-      {worksheet && <section className="wildcat-card mt-6 overflow-hidden rounded-sm"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] p-5"><div><h2 className="text-xl font-black uppercase">Review {worksheet.sheetName}</h2><p className="text-sm font-medium text-[var(--muted)]">{publishable.length} valid home events will be published. Away events and rows with errors are excluded.</p></div><button type="button" onClick={publish} disabled={busy || publishable.length === 0} className="min-h-11 rounded-sm bg-[var(--gold)] px-4 font-black uppercase tracking-wide text-black disabled:opacity-50"><CheckCircle2 className="mr-2 inline" size={18} aria-hidden />Publish valid events</button></div><div className="overflow-x-auto"><table className="w-full min-w-[800px] text-left text-sm"><thead className="bg-[var(--cream)] text-xs font-black uppercase"><tr><th className="p-3">Row</th><th>Date</th><th>Event</th><th>Location</th><th>Home?</th><th>Times</th><th>Status</th></tr></thead><tbody>{worksheet.preview.map((row) => <tr key={row.rowNumber} className="border-t border-[var(--border)]"><td className="p-3">{row.rowNumber}</td><td>{row.normalized.date ?? "—"}</td><td className="font-bold">{row.normalized.title ?? "—"}</td><td>{row.normalized.location ?? "—"}</td><td>{row.normalized.isHome ? "Yes" : "No"}</td><td>{row.normalized.schedule.map((item) => `${item.label} ${item.time}`).join(", ") || "—"}</td><td className={row.errors.length ? "text-red-700" : row.normalized.isHome ? "text-green-700" : "text-[var(--muted)]"}>{row.errors[0] ?? row.warnings[0] ?? "Ready"}</td></tr>)}</tbody></table></div></section>}
+      {worksheet && <section className="wildcat-card mt-6 overflow-hidden rounded-sm"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] p-5"><div><h2 className="text-xl font-black uppercase">Review {worksheet.sheetName}</h2><p className="text-sm font-medium text-[var(--muted)]">{publishable.length} valid home events will be published. Away events and rows with errors are excluded. {excludedSaturdayCount > 0 && `${excludedSaturdayCount} Saturday basketball event(s) excluded: no volunteers needed.`}</p></div><button type="button" onClick={publish} disabled={busy || publishable.length === 0} className="min-h-11 rounded-sm bg-[var(--gold)] px-4 font-black uppercase tracking-wide text-black disabled:opacity-50"><CheckCircle2 className="mr-2 inline" size={18} aria-hidden />Publish valid events</button></div><div className="overflow-x-auto"><table className="w-full min-w-[800px] text-left text-sm"><thead className="bg-[var(--cream)] text-xs font-black uppercase"><tr><th className="p-3">Row</th><th>Date</th><th>Event</th><th>Location</th><th>Home?</th><th>Times</th><th>Status</th></tr></thead><tbody>{worksheet.preview.map((row) => <tr key={row.rowNumber} className="border-t border-[var(--border)]"><td className="p-3">{row.rowNumber}</td><td>{row.normalized.date ?? "—"}</td><td className="font-bold">{row.normalized.title ?? "—"}</td><td>{row.normalized.location ?? "—"}</td><td>{row.normalized.isHome ? "Yes" : "No"}</td><td>{row.normalized.schedule.map((item) => `${item.label} ${item.time}`).join(", ") || "—"}</td><td className={row.errors.length ? "text-red-700" : row.normalized.isHome ? "text-green-700" : "text-[var(--muted)]"}>{row.errors[0] ?? (isSaturdayBasketballEvent(sport, row.normalized.date ?? "") ? "Excluded - Saturday basketball" : row.warnings[0] ?? "Ready")}</td></tr>)}</tbody></table></div></section>}
     </>
   );
 }

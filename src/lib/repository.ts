@@ -9,8 +9,9 @@ import type { BoosterClubSignupInput, SignupInput } from "./validation";
 import { sportPhotos, sportsOffered, type SportName } from "./sports";
 import { ensureKnownSchedules } from "./known-schedules";
 import { ensureAdminAccessSchema } from "./admin-access";
+import { isSaturdayBasketballEvent, isVolunteerScheduleExcluded } from "./schedule-policy";
 
-export async function listPublicEvents() {
+async function listPublishedEvents() {
   if (!hasDatabaseUrl()) return events.filter((event) => event.isPublished && !event.isArchived && isPublicSport(event.sport));
   try {
     await ensureKnownSchedules();
@@ -65,6 +66,10 @@ export async function listPublicEvents() {
   }
 }
 
+export async function listPublicEvents() {
+  return (await listPublishedEvents()).filter((event) => !isVolunteerScheduleExcluded(event));
+}
+
 export async function getPublicEventBySlug(slug: string) {
   const allEvents = await listPublicEvents();
   return allEvents.find((event) => event.slug === slug);
@@ -80,7 +85,8 @@ export async function getEventAndSlot(slotId: string) {
 }
 
 export async function listAdminEvents(allowedSports: string[] | null = null) {
-  const allEvents = await listPublicEvents();
+  // Keep Saturday basketball events and their historical signup records visible to authorized admins.
+  const allEvents = await listPublishedEvents();
   return allowedSports === null ? allEvents : allEvents.filter((event) => allowedSports.includes(event.sport));
 }
 
@@ -177,10 +183,13 @@ export async function createSignup(input: SignupInput): Promise<SignupResult> {
             e.is_published,
             e.is_archived,
             e.starts_at as event_starts_at,
+            e.event_date::text as event_date,
+            sp.name as sport_name,
             e.signup_opens_at,
             e.signup_closes_at
           from volunteer_slots vs
           join events e on e.id = vs.event_id
+          left join sports sp on sp.id = e.sport_id
           where vs.id = $1
           for update of vs
           `,
@@ -188,7 +197,7 @@ export async function createSignup(input: SignupInput): Promise<SignupResult> {
         );
         const row = rows[0];
         if (!row || !row.is_visible) return { ok: false, code: "not_found", message: "That volunteer position could not be found." } as SignupResult;
-        if (!row.is_published || row.is_archived || new Date(row.event_starts_at) < new Date()) {
+        if (!row.is_published || row.is_archived || isSaturdayBasketballEvent(String(row.sport_name), String(row.event_date)) || new Date(row.event_starts_at) < new Date()) {
           return { ok: false, code: "event_closed", message: "This event is not currently accepting signups." } as SignupResult;
         }
         if (row.signup_opens_at && new Date(row.signup_opens_at) > new Date()) {
@@ -693,7 +702,8 @@ export async function getCancellationByToken(token: string) {
       [hashToken(token)],
     );
     if (!rows[0]) return undefined;
-    const event = await getPublicEventBySlug(rows[0].slug);
+    // A private, valid cancellation link must remain usable even when the event is hidden publicly.
+    const event = (await listPublishedEvents()).find((candidate) => candidate.id === String(rows[0].event_id));
     const slot = event?.slots.find((candidate) => candidate.id === rows[0].slot_id_for_row);
     return event && slot ? { signup: rowToSignup(rows[0]), event, slot } : undefined;
   }
@@ -711,7 +721,9 @@ export async function listVolunteerReminders() {
     from signups s
     join events e on e.id = s.event_id
     join volunteer_slots vs on vs.id = s.slot_id
+    left join sports sp on sp.id = e.sport_id
     where s.status = 'confirmed'
+      and not (coalesce(sp.name, '') in ('Basketball (Boys)', 'Basketball (Girls)') and extract(dow from e.event_date) = 6)
       and coalesce(vs.shift_start_at, e.starts_at) between now() + interval '20 hours' and now() + interval '28 hours'
       and not exists (
         select 1 from email_logs el
@@ -723,7 +735,7 @@ export async function listVolunteerReminders() {
   const reminders: Array<{ signup: Signup; event: VolunteerEvent; slot: VolunteerEvent["slots"][number] }> = [];
   for (const row of rows) {
     const context = await getSignupContextById(String(row.id));
-    if (context) reminders.push(context);
+    if (context && !isVolunteerScheduleExcluded(context.event)) reminders.push(context);
   }
   return reminders;
 }
@@ -752,9 +764,11 @@ async function cancelSignupAndPromoteWaitlist(client: { query: (text: string, va
   const lookupColumn = mode === "id" ? "id" : "cancellation_token_hash";
   const { rows: existingRows } = await client.query(
     `
-    select s.*, vs.capacity
+    select s.*, vs.capacity, e.event_date::text as event_date, sp.name as sport_name
     from signups s
     join volunteer_slots vs on vs.id = s.slot_id
+    join events e on e.id = s.event_id
+    left join sports sp on sp.id = e.sport_id
     where s.${lookupColumn} = $1 and s.status in ('confirmed', 'waitlisted')
     for update of s, vs
     `,
@@ -773,7 +787,7 @@ async function cancelSignupAndPromoteWaitlist(client: { query: (text: string, va
     [existing.id],
   );
   const cancelled = rowToSignup(rows[0]);
-  if (!wasConfirmed) return { cancelled };
+  if (!wasConfirmed || isSaturdayBasketballEvent(String(existing.sport_name), String(existing.event_date))) return { cancelled };
 
   const active = await client.query("select count(*)::int as count from signups where slot_id = $1 and status = 'confirmed'", [cancelled.slotId]);
   if (Number(active.rows[0]?.count ?? 0) >= Number(existing.capacity)) return { cancelled };

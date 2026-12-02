@@ -132,3 +132,7 @@ Tests cover date parsing, time parsing, column normalization, home-game detectio
 - Import publishing is represented by parser/API/migration foundations; the final duplicate merge/skip UI needs a follow-up pass.
 - Email retry storage is designed through `email_logs` but retry UI is not implemented.
 - SMS, student accounts, and multi-organization billing are intentionally out of scope for this MVP.
+
+### Saturday basketball volunteer schedule
+
+Boys' and girls' basketball games scheduled for Saturdays in Whitehouse's local calendar are excluded from the public volunteer schedule, direct event/signup pages and calendar download. Existing records and confirmed/cancelled/waitlisted signups remain in administrative history; private cancellation links remain available, but Saturday basketball does not accept new volunteer signups send automatic reminders, or promote a replacement from a waitlist. Schedule imports skip these dates and report them separately from duplicate rows. The policy does not apply to Saturday wrestling or other sports, nor to weekday basketball. This is a reversible application policy; no schedule or signup rows are deleted.

@@ -1,4 +1,5 @@
 import type { VolunteerEvent, VolunteerSlot } from "./types";
+import { isVolunteerScheduleExcluded } from "./schedule-policy";
 
 export function filledCount(slot: VolunteerSlot) {
   return Math.max(0, slot.filled);
@@ -13,7 +14,7 @@ export function isSlotAvailable(slot: VolunteerSlot) {
 }
 
 export function isEventSignupOpen(event: VolunteerEvent, now = new Date()) {
-  if (!event.isPublished || event.isArchived) return false;
+  if (!event.isPublished || event.isArchived || isVolunteerScheduleExcluded(event)) return false;
   const eventStart = new Date(event.startsAt);
   if (eventStart < now) return false;
   if (event.signupOpensAt && new Date(event.signupOpensAt) > now) return false;
