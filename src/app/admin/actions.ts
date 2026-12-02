@@ -165,7 +165,7 @@ export async function cancelSignup(formData: FormData) {
   if (found) await sendCancellationEmails({ ...found, notificationEmails: await adminNotificationRecipientsForSport(found.event.sport) });
   if (result?.promoted) {
     const promoted = await getSignupContextById(result.promoted.signup.id, session.allowedSports);
-    if (promoted) await sendSignupEmails({ signup: result.promoted.signup, event: promoted.event, slot: promoted.slot, cancellationToken: result.promoted.cancellationToken, notificationEmails: await adminNotificationRecipientsForSport(promoted.event.sport) });
+    if (promoted) await sendSignupEmails({ signup: result.promoted.signup, promoted: true, event: promoted.event, slot: promoted.slot, cancellationToken: result.promoted.cancellationToken, notificationEmails: await adminNotificationRecipientsForSport(promoted.event.sport) });
   }
   revalidatePath("/admin");
   revalidatePath("/admin/signups");
